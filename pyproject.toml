@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "receipt-parser"
+version = "0.1.0"
+description = "Standalone, low-memory receipt & invoice parser (Deterministic PDF + ephemeral subprocess Tesseract OCR) for Django/FastAPI"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "pdfplumber>=0.11.0",
+    "pypdf>=4.1.0",
+]
+
+[project.scripts]
+receipt-parser = "receipt_parser.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["receipt_parser*"]

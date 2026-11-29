@@ -1,0 +1,30 @@
+# Virtual environments
+.venv/
+venv/
+ENV/
+
+# Python bytecode & build artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+
+# Local databases & private user documents (NEVER commit real financial data!)
+data/
+*.db
+*.sqlite
+*.sqlite3
+*.zhp
+*.ptax
+secrets/
+credentials.json
+token.json
+.env
+
+# OS & Editor files
+.DS_Store
+.idea/
+.vscode/
