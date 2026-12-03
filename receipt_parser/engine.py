@@ -339,6 +339,20 @@ def _extract_vat_amount(text: str, total_amount: Optional[float]) -> Optional[fl
                 continue
             return val
 
+    # Fallback: derive VAT from gross - net when a receipt prints net excl. VAT (e.g. Galaxus Mobile)
+    if total_amount is not None:
+        net_m = re.search(
+            rf"(?:Gesamttotal|Total)\s+(?:exkl\.?|excl\.?)\s*(?:MWST|MwSt|VAT)[^\d\n]{{0,20}}{_AMOUNT_RE}",
+            cleaned,
+            re.I,
+        )
+        if net_m:
+            net_val = _parse_swiss_float(net_m.group(1))
+            if net_val is not None and 0 < net_val < total_amount:
+                derived = round(total_amount - net_val, 2)
+                if 0 < derived < total_amount:
+                    return derived
+
     return None
 
 

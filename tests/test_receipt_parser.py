@@ -112,6 +112,7 @@ def test_parse_galaxus_mobile_prefers_gross_over_excl_mwst():
     assert parsed.beleg_reference == "GM 10 1609899"
     assert parsed.currency == "CHF"
     assert parsed.total_amount == 16.50
+    assert parsed.vat_amount == 1.24
 
 
 def test_parse_galaxus_sales_receipt_gross_and_vat():
