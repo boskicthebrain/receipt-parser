@@ -267,3 +267,88 @@ def test_parse_hetzner_and_aws_invoices():
     assert p_aws.suggested_category == "HOSTING"
     assert p_aws.currency == "USD"
     assert p_aws.total_amount == 1.25
+
+
+def test_parse_hetzner_slash_date_and_vat_table():
+    sample = """
+    Hetzner Online GmbH
+    Invoice no.: 085001071877
+    Invoice date: 05/07/2026
+    Tax code Tax rate Total (excl. VAT) Tax Total
+    02 8.1 % € 2.61 € 0.21 € 2.82
+    Total € 2.61 € 0.21 € 2.82
+    The VAT registration number of Hetzner Online GmbH is: CHE-482.971.449 MWST
+    """
+    parsed = parse_receipt_text(sample)
+    assert parsed.vendor_name == "Hetzner Online GmbH"
+    assert parsed.invoice_date == "2026-07-05"
+    assert parsed.beleg_reference == "085001071877"
+    assert parsed.currency == "EUR"
+    assert parsed.total_amount == 2.82
+    assert parsed.vat_amount == 0.21
+
+
+def test_parse_swiss_eticket_overstruck_bold_and_airbnb_serbian_date():
+    swiss = """
+    Mr John DOE
+    Buchungsreferenz Ticketnummer Vielfliegerstatus Seite
+    AB12CD 7240000123456 Member 1
+    Abflugsdatum 26 Januar 2027
+    AAAAuuuussssggggeeeesssstttteeeelllllllltttt 04/10/2026
+    TTTTiiiicccckkkkeeeettttnnnnuuuummmmmmmmeeeerrrr 7240000123456 AAAAggggeeeennnnttttuuuurrrr SWISS.COM ADC
+    Total CHF 148.25
+    """
+    p_swiss = parse_receipt_text(swiss)
+    assert p_swiss.vendor_name == "SWISS International Air Lines"
+    assert p_swiss.suggested_category == "REISESPESEN"
+    assert p_swiss.invoice_date == "2026-10-04"
+    assert p_swiss.beleg_reference == "7240000123456"
+    assert p_swiss.currency == "CHF"
+    assert p_swiss.total_amount == 148.25
+
+    airbnb = """
+    Vaša priznanica od Airbnb-a
+    ID priznanice: RCABCDEF12 · 25. maj 2026.
+    Ukupno (EUR) € 276,62
+    Plaćen iznos (EUR) € 276,62
+    Airbnb Payments UK Ltd.
+    """
+    p_air = parse_receipt_text(airbnb)
+    assert p_air.vendor_name == "Airbnb"
+    assert p_air.suggested_category == "REISESPESEN"
+    assert p_air.invoice_date == "2026-05-25"
+    assert p_air.beleg_reference == "RCABCDEF12"
+    assert p_air.currency == "EUR"
+    assert p_air.total_amount == 276.62
+
+
+def test_parse_cloudflare_nul_hyphen_and_galaxus_multi_person_vat():
+    cf = """
+    Invoice
+    Invoice number IN\x0056133525
+    Date of issue January 26, 2026
+    Cloudflare, Inc.
+    Subtotal $0.41
+    Total $0.41
+    Amount due $0.52 USD
+    """
+    p_cf = parse_receipt_text(cf)
+    assert p_cf.vendor_name == "Cloudflare"
+    assert p_cf.invoice_date == "2026-01-26"
+    assert p_cf.beleg_reference == "IN-56133525"
+    assert p_cf.currency == "USD"
+    assert p_cf.total_amount == 0.41
+
+    galaxus_family = """
+    Digitec Galaxus AG abos.galaxus.ch
+    Rechnungsbetrag CHF 101.06
+    Rechnungsdatum 2. Februar 2026
+    Rechnungsnummer GM 10 2559292
+    Zwischentotal inkl. MWST in CHF 4.00
+    Zwischentotal exkl. MWST in CHF 3.70
+    Gesamttotal exkl. MWST in CHF 93.48
+    """
+    p_gal = parse_receipt_text(galaxus_family)
+    assert p_gal.vendor_name == "Galaxus Mobile"
+    assert p_gal.total_amount == 101.06
+    assert p_gal.vat_amount == 7.58

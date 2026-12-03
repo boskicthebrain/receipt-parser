@@ -58,22 +58,24 @@ VENDOR_CATEGORY_RULES = [
         "EINRICHTUNG_AKTIVIERUNG",
         "CHF",
     ),
+    (re.compile(r"swiss\.com|swiss\s+international\s+air\s+lines", re.I), "SWISS International Air Lines", "REISESPESEN", "CHF"),
+    (re.compile(r"\bairbnb\b", re.I), "Airbnb", "REISESPESEN", "EUR"),
     (re.compile(r"kita|kinderkrippe|hort|stadt\s+z[üu]rich", re.I), "Kita / Kinderbetreuung", "CHILDCARE_KITA", "CHF"),
 ]
 
 _MONTH_MAP = {
     "jan": 1, "januar": 1, "january": 1,
     "feb": 2, "februar": 2, "february": 2,
-    "mar": 3, "mär": 3, "märz": 3, "maerz": 3, "march": 3,
+    "mar": 3, "mart": 3, "mär": 3, "märz": 3, "maerz": 3, "march": 3,
     "apr": 4, "april": 4,
-    "mai": 5, "may": 5,
+    "mai": 5, "maj": 5, "may": 5,
     "jun": 6, "juni": 6, "june": 6,
     "jul": 7, "juli": 7, "july": 7,
-    "aug": 8, "august": 8,
-    "sep": 9, "sept": 9, "september": 9,
-    "okt": 10, "oktober": 10, "oct": 10, "october": 10,
-    "nov": 11, "november": 11,
-    "dez": 12, "dezember": 12, "dec": 12, "december": 12,
+    "aug": 8, "august": 8, "avg": 8, "avgust": 8,
+    "sep": 9, "sept": 9, "september": 9, "septembar": 9,
+    "okt": 10, "oktober": 10, "oktobar": 10, "oct": 10, "october": 10,
+    "nov": 11, "november": 11, "novembar": 11,
+    "dez": 12, "dezember": 12, "dec": 12, "december": 12, "decembar": 12,
 }
 
 _MONTH_NAMES_RE = "|".join(sorted(_MONTH_MAP.keys(), key=len, reverse=True))
@@ -169,12 +171,12 @@ def _parse_swiss_float(raw: str) -> Optional[float]:
 
 
 def _parse_single_date(fragment: str) -> Optional[str]:
-    """Parses ISO, DD.MM.YYYY, German '07. Januar 2025', or English 'Feb 1, 2025' / '1 Jan 2025'."""
+    """Parses ISO, DD.MM.YYYY, DD/MM/YYYY, German '07. Januar 2025', or English 'Feb 1, 2025' / '1 Jan 2025'."""
     iso_m = re.search(r"\b(20[12]\d)-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])\b", fragment)
     if iso_m:
         return iso_m.group(0)
 
-    num_m = re.search(r"\b(0?[1-9]|[12]\d|3[01])\.(0?[1-9]|1[0-2])\.(20[12]\d)\b", fragment)
+    num_m = re.search(r"\b(0?[1-9]|[12]\d|3[01])[./](0?[1-9]|1[0-2])[./](20[12]\d)\b", fragment)
     if num_m:
         day, month, year = num_m.groups()
         return f"{year}-{int(month):02d}-{int(day):02d}"
@@ -214,7 +216,8 @@ def _extract_date(text: str) -> Optional[str]:
             return parsed
 
     label_patterns = [
-        r"(?:Rechnungsdatum|Date\s+of\s+issue|Issue\s+Date|Order\s*/\s*Invoice\s+date|Invoice\s+date|Datum\s+izdavanja|Tax\s+point\s+date|Datum|Date)[:\s]+([^\n]{6,35})",
+        r"\b(?:Rechnungsdatum|Date\s+of\s+issue|Issue\s+Date|Ausgestellt|Order\s*/\s*Invoice\s+date|Invoice\s+date|Datum\s+izdavanja|Tax\s+point\s+date)[:\s]+([^\n]{6,35})",
+        r"\b(?:Datum|Date)[:\s]+([^\n]{6,35})",
     ]
     for pat in label_patterns:
         for m in re.finditer(pat, text, re.I):
@@ -266,13 +269,15 @@ def _extract_beleg_reference(text: str) -> Optional[str]:
         return gal_m.group(1).strip()
 
     # 4. General labeled invoice / receipt numbers (must contain at least one digit)
-    general_m = re.search(
-        r"(?:Beleg(?:-Nr\.?)?|Rechnungs(?:-Nr\.?|nummer)|Rechnung\s+Nr\.?|Invoice\s*(?:number|No\.?|#)|Reference\s*number|Račun|Bestellnummer)[:\s#]+([A-Z0-9][A-Z0-9\-\.]{4,24})",
+    # Supports optional short alphabetic prefix separated by space (e.g. "Invoice number IN 56133525")
+    for general_m in re.finditer(
+        r"(?:Beleg(?:-Nr\.?)?|Rechnungs(?:-Nr\.?|nummer)|Rechnung\s+Nr\.?|Invoice\s*(?:number|No\.?|#)|Ticket(?:nummer|\s+number)|ID\s+priznanice|Reference\s*number|Račun|Bestellnummer)[:\s#]+((?:[A-Z]{2,3}\s+)?[A-Z0-9][A-Z0-9\-\.]{4,24})",
         text,
         re.I,
-    )
-    if general_m and re.search(r"\d", general_m.group(1)):
-        return general_m.group(1).strip()
+    ):
+        candidate = general_m.group(1).strip()
+        if re.search(r"\d", candidate):
+            return candidate
 
     return None
 
@@ -320,8 +325,8 @@ def _extract_vat_amount(text: str, total_amount: Optional[float]) -> Optional[fl
     cleaned = re.sub(r"(?:VAT[ \t]*(?:ID|No\.?)|MWSt\.?-Nr\.?)[ \t]*[:#]?[ \t]*[A-Z0-9.\-]+", " ", cleaned, flags=re.I)
 
     vat_patterns = [
-        # Sunrise VAT table: "8.1 % MwSt. (Leistungen von Sunrise) 36.96 2.99 39.95"
-        rf"\d+(?:[.,]\d+)?\s*%\s*MwSt\.[^\n]*?{_AMOUNT_RE}\s+{_AMOUNT_RE}\s+{_AMOUNT_RE}",
+        # Sunrise / Hetzner VAT table: "8.1 % MwSt. ... 36.96 2.99 39.95" or "02 8.1 % € 2.61 € 0.21 € 2.82"
+        rf"\d+(?:[.,]\d+)?\s*%\s*(?:MwSt\.[^\n]*?)?(?:CHF|EUR|USD|€|\$)?\s*{_AMOUNT_RE}\s+(?:CHF|EUR|USD|€|\$)?\s*{_AMOUNT_RE}\s+(?:CHF|EUR|USD|€|\$)?\s*{_AMOUNT_RE}",
         # Explicit labeled VAT amounts
         rf"(?:VAT\s+Amount|Inklusive\s+MwSt\.?|MwSt\.?-Betrag)\s*[:\s]*(?:CHF|EUR|USD|€|\$)?\s*{_AMOUNT_RE}",
         # DigitalOcean: "VAT Switzerland (8.10%) $1.49"
@@ -338,14 +343,14 @@ def _extract_vat_amount(text: str, total_amount: Optional[float]) -> Optional[fl
             val = _parse_swiss_float(raw_val)
             if val is None or val <= 0:
                 continue
-            if total_amount is not None and val >= total_amount:
+            if total_amount is not None and (val >= total_amount or val > total_amount * 0.35):
                 continue
             return val
 
-    # Fallback: derive VAT from gross - net when a receipt prints net excl. VAT (e.g. Galaxus Mobile)
+    # Fallback: derive VAT from gross - net when a receipt prints grand-total net excl. VAT
     if total_amount is not None:
         net_m = re.search(
-            rf"(?:Gesamttotal|Total)\s+(?:exkl\.?|excl\.?)\s*(?:MWST|MwSt|VAT)[^\d\n]{{0,20}}{_AMOUNT_RE}",
+            rf"\b(?:Gesamttotal|Total)\s+(?:exkl\.?|excl\.?)\s*(?:MWST|MwSt|VAT)[^\d\n]{{0,20}}{_AMOUNT_RE}",
             cleaned,
             re.I,
         )
@@ -353,7 +358,7 @@ def _extract_vat_amount(text: str, total_amount: Optional[float]) -> Optional[fl
             net_val = _parse_swiss_float(net_m.group(1))
             if net_val is not None and 0 < net_val < total_amount:
                 derived = round(total_amount - net_val, 2)
-                if 0 < derived < total_amount:
+                if 0 < derived <= total_amount * 0.35:
                     return derived
 
     return None
@@ -413,14 +418,22 @@ def _try_parse_paypal_fsr(text: str, extraction_method: str) -> Optional[ParsedR
 
 
 def _decode_pdf_cids(text: str) -> str:
-    """Decodes pdfplumber '(cid:NNN)' Latin-1 artifacts (e.g. 'M(cid:228)rz' -> 'März')."""
+    """
+    Decodes pdfplumber '(cid:NNN)' Latin-1 artifacts (e.g. 'M(cid:228)rz' -> 'März')
+    and collapses 4x-overstruck bold PDF labels (e.g. 'AAAAuuuussss...' -> 'Aus...').
+    """
     def _repl(m: re.Match[str]) -> str:
         code = int(m.group(1))
         if 32 <= code <= 255:
             return chr(code)
         return m.group(0)
 
-    return re.sub(r"\(cid:(\d{2,3})\)", _repl, text)
+    decoded = re.sub(r"\(cid:(\d{2,3})\)", _repl, text)
+    # Stripe/Cloudflare PDFs occasionally emit NUL bytes for non-breaking hyphens (e.g. IN\x0056133525)
+    decoded = decoded.replace("\x00", "-")
+    # Collapse 4x-duplicated synthetic-bold words (seen in SWISS e-ticket PDFs)
+    decoded = re.sub(r"(?:([A-Za-zÄÖÜäöüß])\1{3}){4,}", lambda m: m.group(0)[::4], decoded)
+    return decoded
 
 
 def parse_receipt_text(text: str, extraction_method: str = "DETERMINISTIC_TEXT") -> ParsedReceipt:
