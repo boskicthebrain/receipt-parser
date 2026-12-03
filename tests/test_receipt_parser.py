@@ -241,3 +241,29 @@ def test_parse_paypal_financial_summary_report():
     assert parsed.metadata["period_start"] == "2025-01-01"
     assert parsed.metadata["period_end"] == "2025-01-31"
     assert parsed.metadata["sales_activity"] == 1199.19
+
+
+def test_parse_hetzner_and_aws_invoices():
+    hetzner = """
+    Hetzner Online GmbH
+    Rechnungsnummer: 081000123456
+    Rechnungsdatum: 01.06.2026
+    Gesamtbetrag EUR 4.90
+    """
+    p_hetz = parse_receipt_text(hetzner)
+    assert p_hetz.vendor_name == "Hetzner Online GmbH"
+    assert p_hetz.suggested_category == "HOSTING"
+    assert p_hetz.currency == "EUR"
+    assert p_hetz.total_amount == 4.90
+
+    aws = """
+    Amazon Web Services EMEA SARL
+    Invoice Number: EUIN26-998877
+    Invoice Date: June 3, 2026
+    Total Amount Due USD 1.25
+    """
+    p_aws = parse_receipt_text(aws)
+    assert p_aws.vendor_name == "Amazon Web Services"
+    assert p_aws.suggested_category == "HOSTING"
+    assert p_aws.currency == "USD"
+    assert p_aws.total_amount == 1.25

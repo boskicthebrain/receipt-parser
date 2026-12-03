@@ -31,6 +31,9 @@ class ParsedReceipt:
 
 
 VENDOR_CATEGORY_RULES = [
+    (re.compile(r"hetzner", re.I), "Hetzner Online GmbH", "HOSTING", "EUR"),
+    (re.compile(r"amazon\s+web\s+services|\baws\b", re.I), "Amazon Web Services", "HOSTING", "USD"),
+    (re.compile(r"cloudflare", re.I), "Cloudflare", "HOSTING", "USD"),
     (re.compile(r"digital\s*ocean", re.I), "DigitalOcean", "HOSTING", "USD"),
     (re.compile(r"mailgun", re.I), "Mailgun Technologies, Inc.", "HOSTING", "USD"),
     (re.compile(r"hostpoint", re.I), "Hostpoint AG", "HOSTING", "CHF"),
