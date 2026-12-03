@@ -34,3 +34,209 @@ def test_parse_digitalocean_usd_receipt():
     assert parsed.currency == "USD"
     assert parsed.invoice_date == "2025-01-31"
     assert parsed.total_amount == 19.93
+
+
+def test_parse_digitalocean_full_invoice_ignores_swiss_vat_id():
+    sample = """
+    DigitalOcean LLC Invoice number: 504177528
+    Date of issue: February 1, 2025
+    VAT ID: CHE-357.901.451 MWST
+    Summary
+    Subtotal $18.44
+    VAT Switzerland (8.10%) $1.49
+    Total due $19.93
+    """
+    parsed = parse_receipt_text(sample)
+    assert parsed.vendor_name == "DigitalOcean"
+    assert parsed.invoice_date == "2025-02-01"
+    assert parsed.beleg_reference == "504177528"
+    assert parsed.currency == "USD"
+    assert parsed.total_amount == 19.93
+    assert parsed.vat_amount == 1.49
+
+
+def test_parse_mailgun_invoice():
+    sample = """
+    Mailgun Technologies, Inc. Invoice
+    Invoice Number #76353344
+    Issue Date Feb 1, 2025
+    GRAND TOTAL $7.76
+    Payments $7.76
+    DUE $0.00
+    """
+    parsed = parse_receipt_text(sample)
+    assert parsed.vendor_name == "Mailgun Technologies, Inc."
+    assert parsed.suggested_category == "HOSTING"
+    assert parsed.invoice_date == "2025-02-01"
+    assert parsed.beleg_reference == "76353344"
+    assert parsed.currency == "USD"
+    assert parsed.total_amount == 7.76
+    assert parsed.vat_amount is None
+
+
+def test_parse_sunrise_invoice_with_cid_umlaut_and_rounding():
+    sample = """
+    Sunrise GmbH
+    Rechnungsnummer 1536506419
+    Rechnungsdatum 06. M(cid:228)rz 2025
+    Betrag in CHF
+    Rechnungsbetrag 40.65
+    8.1 % MwSt. (Leistungen von Sunrise) 37.62 3.05 40.67
+    MwSt.-Nr. CHE-116.310.814 MWST
+    Total Dienstleistungen 40.67
+    Retention Discount Internet (bis 31.12.2025) - 61.03
+    """
+    parsed = parse_receipt_text(sample)
+    assert parsed.vendor_name == "Sunrise GmbH"
+    assert parsed.suggested_category == "TELEFON_INTERNET"
+    assert parsed.invoice_date == "2025-03-06"
+    assert parsed.beleg_reference == "1536506419"
+    assert parsed.currency == "CHF"
+    assert parsed.total_amount == 40.65
+    assert parsed.vat_amount == 3.05
+
+
+def test_parse_galaxus_mobile_prefers_gross_over_excl_mwst():
+    sample = """
+    Digitec Galaxus AG abos.galaxus.ch
+    Rechnungsbetrag CHF 16.50
+    Rechnungsdatum 2. Februar 2025
+    Rechnungsnummer GM 10 1609899
+    Gesamttotal inkl. MWST in CHF 16.50
+    Gesamttotal exkl. MWST in CHF 15.26
+    """
+    parsed = parse_receipt_text(sample)
+    assert parsed.vendor_name == "Galaxus Mobile"
+    assert parsed.suggested_category == "TELEFON_INTERNET"
+    assert parsed.invoice_date == "2025-02-02"
+    assert parsed.beleg_reference == "GM 10 1609899"
+    assert parsed.currency == "CHF"
+    assert parsed.total_amount == 16.50
+
+
+def test_parse_galaxus_sales_receipt_gross_and_vat():
+    sample = """
+    Digitec Galaxus AG www.galaxus.ch
+    Sales receipt / Invoice order 141992042
+    Order / Invoice date 18.03.2025
+    VAT ID CHE-109.049.266
+    Currency CHF
+    Total amount 140.67 152.07
+    VAT 8.10% 11.40
+    Total of all deliveries and services CHF 152.07
+    """
+    parsed = parse_receipt_text(sample)
+    assert parsed.vendor_name == "Digitec Galaxus AG"
+    assert parsed.invoice_date == "2025-03-18"
+    assert parsed.beleg_reference == "141992042"
+    assert parsed.currency == "CHF"
+    assert parsed.total_amount == 152.07
+    assert parsed.vat_amount == 11.40
+
+
+def test_parse_eunet_mainstream_serbian_eur_invoice():
+    sample = """
+    Mainstream Public Cloud Services d.o.o.
+    Račun: 122-02-25-000206
+    Datum izdavanja: 05.02.2025.
+    UKUPNO ZA PLAĆANJE: 2028.00
+    Currency: euro
+    Tax base 14.43€
+    VAT (20%) 2.89€
+    Ukupan iznos sa PDV-om 17.32€
+    """
+    parsed = parse_receipt_text(sample)
+    assert parsed.vendor_name == "Eunet"
+    assert parsed.suggested_category == "HOSTING"
+    assert parsed.invoice_date == "2025-02-05"
+    assert parsed.beleg_reference == "122-02-25-000206"
+    assert parsed.currency == "EUR"
+    assert parsed.total_amount == 17.32
+    assert parsed.vat_amount == 2.89
+
+
+def test_parse_hostpoint_invoice():
+    sample = """
+    Rechnung Nr. 73398810
+    Datum: 06.04.2025
+    MWSt-Nr.: CHE-101.974.997 MWST
+    A4 Umsatzsteuer inkl 8.10% 1.12 13.88
+    Total: 15.00
+    Hostpoint AG | www.hostpoint.ch
+    """
+    parsed = parse_receipt_text(sample)
+    assert parsed.vendor_name == "Hostpoint AG"
+    assert parsed.suggested_category == "HOSTING"
+    assert parsed.invoice_date == "2025-04-06"
+    assert parsed.beleg_reference == "73398810"
+    assert parsed.currency == "CHF"
+    assert parsed.total_amount == 15.00
+    assert parsed.vat_amount == 1.12
+
+
+def test_parse_jetbrains_invoice():
+    sample = """
+    VAT No: CHE-154.638.368 MWST
+    Reference number: CH2025-24547
+    Issue date: 16.7.2025
+    PyCharm Personal annual subscription 59.00 EUR
+    VAT Amount: 4.78 EUR
+    Total: 63.78 EUR
+    PAID: 63.78 EUR
+    billing@jetbrains.com
+    """
+    parsed = parse_receipt_text(sample)
+    assert parsed.vendor_name == "JetBrains"
+    assert parsed.suggested_category == "HOSTING"
+    assert parsed.invoice_date == "2025-07-16"
+    assert parsed.beleg_reference == "CH2025-24547"
+    assert parsed.currency == "EUR"
+    assert parsed.total_amount == 63.78
+    assert parsed.vat_amount == 4.78
+
+
+def test_parse_google_store_receipt():
+    sample = """
+    Beleg
+    Google Commerce Ltd
+    Bestellnummer Bestellt Ausstellungsdatum Status
+    GS.7289-4745-5118 08.07.2025 23.05.2026 In Rechnung gestellt
+    Pixel 9 Pro mit 128 GB
+    Gesamtsumme der
+    529,00 CHF
+    Bestellung:
+    Inklusive MwSt.: 39,64 CHF
+    """
+    parsed = parse_receipt_text(sample)
+    assert parsed.vendor_name == "Google Store"
+    assert parsed.invoice_date == "2025-07-08"
+    assert parsed.beleg_reference == "GS.7289-4745-5118"
+    assert parsed.currency == "CHF"
+    assert parsed.total_amount == 529.00
+    assert parsed.vat_amount == 39.64
+
+
+def test_parse_paypal_financial_summary_report():
+    sample = """
+    Financial summary report: 1 Jan 2025 to 31 Jan 2025
+    PayPal Account: merchant@example.com
+    (Amounts in EUR)
+    Balance Beginning Ending
+    Total balance 16’738.71 17’181.26
+    Activity Debit Credit
+    Sales activity -- 1’199.19
+    Refunds sent 0.00 0.00
+    Fees -70.60 --
+    Payment fees -70.60 0.00
+    """
+    parsed = parse_receipt_text(sample)
+    assert parsed.vendor_name == "PayPal"
+    assert parsed.suggested_category == "PAYPAL_FEES"
+    assert parsed.invoice_date == "2025-01-31"
+    assert parsed.beleg_reference == "FSR-20250101-20250131"
+    assert parsed.currency == "EUR"
+    assert parsed.total_amount == 70.60
+    assert parsed.metadata["document_type"] == "paypal_fsr"
+    assert parsed.metadata["period_start"] == "2025-01-01"
+    assert parsed.metadata["period_end"] == "2025-01-31"
+    assert parsed.metadata["sales_activity"] == 1199.19
