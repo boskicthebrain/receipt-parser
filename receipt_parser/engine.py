@@ -313,8 +313,8 @@ def _extract_total_amount(text: str) -> Optional[float]:
 
 def _extract_vat_amount(text: str, total_amount: Optional[float]) -> Optional[float]:
     # Scrub Swiss/EU VAT registration IDs (e.g. CHE-357.901.451 MWST) so they never match as amounts
-    cleaned = re.sub(r"CHE-\d{3}\.\d{3}\.\d{3}(?:\s*(?:MWST|MwSt|VAT))?", " ", text, flags=re.I)
-    cleaned = re.sub(r"(?:VAT\s*(?:ID|No\.?)|MWSt\.?-Nr\.?)\s*[:#]?\s*[A-Z0-9.\-]+", " ", cleaned, flags=re.I)
+    cleaned = re.sub(r"CHE-\d{3}\.\d{3}\.\d{3}(?:[ \t]*(?:MWST|MwSt|VAT))?", " ", text, flags=re.I)
+    cleaned = re.sub(r"(?:VAT[ \t]*(?:ID|No\.?)|MWSt\.?-Nr\.?)[ \t]*[:#]?[ \t]*[A-Z0-9.\-]+", " ", cleaned, flags=re.I)
 
     vat_patterns = [
         # Sunrise VAT table: "8.1 % MwSt. (Leistungen von Sunrise) 36.96 2.99 39.95"
