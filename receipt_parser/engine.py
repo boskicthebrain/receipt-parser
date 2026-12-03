@@ -60,6 +60,8 @@ VENDOR_CATEGORY_RULES = [
     ),
     (re.compile(r"swiss\.com|swiss\s+international\s+air\s+lines", re.I), "SWISS International Air Lines", "REISESPESEN", "CHF"),
     (re.compile(r"\bairbnb\b", re.I), "Airbnb", "REISESPESEN", "EUR"),
+    (re.compile(r"hertz|autotechnica", re.I), "Hertz", "REISESPESEN", "EUR"),
+    (re.compile(r"naftna\s+industrija\s+srbije|\bnis\b.*(?:bmb|evro|дизел|бензин)", re.I | re.S), "NIS Petrol", "REISESPESEN", "RSD"),
     (re.compile(r"kita|kinderkrippe|hort|stadt\s+z[üu]rich", re.I), "Kita / Kinderbetreuung", "CHILDCARE_KITA", "CHF"),
 ]
 
@@ -104,7 +106,26 @@ def _extract_pdf_text_deterministic(pdf_path: Path) -> str:
             return ""
 
 
-def _run_ephemeral_ocr_subprocess(file_path: Path, languages: str = "deu+eng") -> str:
+def _resolve_ocr_languages(tesseract_bin: str, preferred: tuple[str, ...] = ("deu", "eng", "srp", "srp_latn")) -> str:
+    """Returns a '+'-joined Tesseract language string using only installed language packs."""
+    try:
+        proc = subprocess.run(
+            [tesseract_bin, "--list-langs"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+        installed = {line.strip() for line in proc.stdout.splitlines() if line.strip() and not line.startswith("List ")}
+        selected = [lang for lang in preferred if lang in installed]
+        if selected:
+            return "+".join(selected)
+    except Exception:
+        pass
+    return "eng"
+
+
+def _run_ephemeral_ocr_subprocess(file_path: Path, languages: Optional[str] = None) -> str:
     """
     Runs Tesseract OCR in a short-lived OS subprocess.
     All memory (~80-180 MB) is immediately released back to Linux/macOS when the subprocess exits.
@@ -114,10 +135,11 @@ def _run_ephemeral_ocr_subprocess(file_path: Path, languages: str = "deu+eng") -
     if not tesseract_bin:
         return ""
 
+    langs = languages or _resolve_ocr_languages(tesseract_bin)
     suffix = file_path.suffix.lower()
     if suffix in {".png", ".jpg", ".jpeg", ".webp", ".tif", ".tiff", ".bmp"}:
         proc = subprocess.run(
-            [tesseract_bin, str(file_path), "stdout", "-l", languages, "--oem", "1"],
+            [tesseract_bin, str(file_path), "stdout", "-l", langs, "--oem", "1"],
             capture_output=True,
             text=True,
             timeout=30,
@@ -141,7 +163,7 @@ def _run_ephemeral_ocr_subprocess(file_path: Path, languages: str = "deu+eng") -
                 if img_name.endswith(".png"):
                     img_path = os.path.join(tmpdir, img_name)
                     proc = subprocess.run(
-                        [tesseract_bin, img_path, "stdout", "-l", languages, "--oem", "1"],
+                        [tesseract_bin, img_path, "stdout", "-l", langs, "--oem", "1"],
                         capture_output=True,
                         text=True,
                         timeout=30,
@@ -247,7 +269,7 @@ def _extract_currency(text: str, default_ccy: str) -> str:
         return "USD"
     if re.search(r"\bGBP\b|£", text):
         return "GBP"
-    if re.search(r"\bRSD\b", text):
+    if re.search(r"\bRSD\b|ФИСКАЛНИ\s+РАЧУН|ПФР\s+(?:време|број)|ЗА\s+УПЛАТУ|Повраћај", text, re.I):
         return "RSD"
     return default_ccy
 
@@ -287,7 +309,7 @@ def _extract_total_amount(text: str) -> Optional[float]:
     tier1_patterns = [
         # Google Store multiline: "Gesamtsumme der\n529,00 CHF\nBestellung:"
         rf"Gesamtsumme\s+der\s*\n\s*{_AMOUNT_RE}\s*(?:CHF|EUR|USD)?\s*\n\s*Bestellung",
-        rf"(?:Rechnungsbetrag|Gesamttotal\s+inkl\.\s*MWST|Total\s+of\s+all\s+deliveries\s+and\s+services|Ukupan\s+iznos\s+sa\s+PDV-om|GRAND\s+TOTAL|Total\s+due|Amount\s+Paid|PAID\s*:|Endbetrag|Zu\s+bezahlen|Gesamtbetrag)[^\d\n]{{0,25}}{_AMOUNT_RE}",
+        rf"(?:Rechnungsbetrag|Gesamttotal\s+inkl\.\s*MWST|Total\s+of\s+all\s+deliveries\s+and\s+services|Ukupan\s+iznos\s+sa\s+PDV-om|Укупан\s+износ|ЗА\s+УПЛАТУ|GRAND\s+TOTAL|Total\s+due|Amount\s+Paid|PAID\s*:|Endbetrag|Zu\s+bezahlen|Gesamtbetrag)[^\d\n]{{0,25}}{_AMOUNT_RE}",
     ]
     for pat in tier1_patterns:
         matches = re.findall(pat, text, re.I)
@@ -433,6 +455,8 @@ def _decode_pdf_cids(text: str) -> str:
     decoded = decoded.replace("\x00", "-")
     # Collapse 4x-duplicated synthetic-bold words (seen in SWISS e-ticket PDFs)
     decoded = re.sub(r"(?:([A-Za-zÄÖÜäöüß])\1{3}){4,}", lambda m: m.group(0)[::4], decoded)
+    # Normalize OCR space after decimal separator on thermal receipts (e.g. "6221. 60" -> "6221.60")
+    decoded = re.sub(r"(\d)[.,]\s+(\d{2})\b", r"\1.\2", decoded)
     return decoded
 
 
